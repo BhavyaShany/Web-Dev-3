@@ -1,0 +1,15 @@
+[server] secure-connect on http://localhost:4100
+[server] chat client        http://localhost:4100/chat.html
+[event] user:registered | Mira Rao <mira.rao.773708@northwind.dev> | account created with role "user"
+[event] user:registered | Dev Patel <dev.patel.773708@northwind.dev> | account created with role "user"
+[event] user:logged-in | Mira Rao <mira.rao.773708@northwind.dev> | issued a JWT for this session
+[event] note:created | Mira Rao <mira.rao.773708@northwind.dev> | note #1 "Orbit review dnsmg"
+[event] note:updated | Mira Rao <mira.rao.773708@northwind.dev> | note #1 changed content
+[event] note:access-denied | Dev Patel <dev.patel.773708@northwind.dev> | tried to read note #1
+[event] user:logged-in | Lab Admin <root@secureconnect.local> | issued a JWT for this session
+[socket] connected  Mira Rao (role=user, id=4Eqr5Om0QAFET_PHAAAA)
+[socket] connected  Dev Patel (role=user, id=QEEa22bQmda_C2RpAAAB)
+[event] chat:message | Mira Rao (user) | 45 chars broadcast to lobby
+[socket] disconnected Mira Rao (client namespace disconnect)
+[socket] disconnected Dev Patel (client namespace disconnect)
+[event] note:deleted | Mira Rao <mira.rao.773708@northwind.dev> | note #1 "Orbit review dnsmg"

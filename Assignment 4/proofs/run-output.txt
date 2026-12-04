@@ -1,0 +1,170 @@
+
+=== 1. Health check ===
+{"success":true,"service":"secure-connect","realtime":"socket.io","uptimeSeconds":2}
+[PASS] health status: expected 200, got 200
+
+=== 2. Signup (bcrypt hashing + JWT issued) ===
+POST /api/auth/signup -> 201
+{
+  "success": true,
+  "message": "Account created",
+  "user": {
+    "id": 2,
+    "name": "Mira Rao",
+    "email": "mira.rao.773708@northwind.dev",
+    "role": "user",
+    "createdAt": "2026-12-04T16:29:35.956Z"
+  },
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjIsIm5hbWUiOiJNaXJhIFJhbyIsImVtYWlsIjoibWlyYS5yYW8uNzczNzA4QG5vcnRod2luZC5kZXYiLCJyb2xlIjoidXNlciIsImlhdCI6MTc5NjQwMTc3NSwiZXhwIjoxNzk2NDA4OTc1fQ.gk8EUe9m7z98MaJirNckj5mBdNqUB5Vfu--f6WByjjg"
+}
+second account -> 201 (dev.patel.773708@northwind.dev)
+[PASS] signup A: expected 201, got 201
+[PASS] signup B: expected 201, got 201
+[PASS] duplicate email rejected: expected 409, got 409
+[PASS] weak password rejected: expected 400, got 400
+
+=== 3. Login (bcrypt compare, wrong password rejected) ===
+POST /api/auth/login -> 200
+{
+  "success": true,
+  "message": "Logged in",
+  "user": {
+    "id": 2,
+    "name": "Mira Rao",
+    "email": "mira.rao.773708@northwind.dev",
+    "role": "user",
+    "createdAt": "2026-12-04T16:29:35.956Z"
+  },
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjIsIm5hbWUiOiJNaXJhIFJhbyIsImVtYWlsIjoibWlyYS5yYW8uNzczNzA4QG5vcnRod2luZC5kZXYiLCJyb2xlIjoidXNlciIsImlhdCI6MTc5NjQwMTc3NiwiZXhwIjoxNzk2NDA4OTc2fQ.HYZCVqvG-KOHz21r1BEmyMgrJQQSV8-DkbvgP5V_-Kk"
+}
+wrong password -> 401 {"success":false,"error":"Invalid email or password"}
+[PASS] login A: expected 200, got 200
+[PASS] wrong password: expected 401, got 401
+
+=== 4. Protected route without a token ===
+GET /api/notes (no header) -> 401 {"success":false,"error":"Missing credentials. Send: Authorization: Bearer <token>"}
+GET /api/notes (garbage token) -> 401 {"success":false,"error":"Invalid token"}
+[PASS] notes without token: expected 401, got 401
+[PASS] notes with invalid token: expected 401, got 401
+
+=== 5. Notes API with a valid JWT ===
+POST /api/notes -> 201
+{
+  "success": true,
+  "message": "Note created",
+  "note": {
+    "id": 1,
+    "userId": 2,
+    "title": "Orbit review dnsmg",
+    "content": "Track the dnsmg hand-off and rotate the staging key before Friday.",
+    "tags": [
+      "orbit",
+      "dnsmg"
+    ],
+    "createdAt": "2026-12-04T16:29:36.481Z",
+    "updatedAt": "2026-12-04T16:29:36.481Z"
+  }
+}
+PUT /api/notes/1 -> 200 "Hand-off closed for dnsmg. Staging key rotated."
+GET /api/notes -> 200, count=1
+
+=== 6. Ownership isolation (user B cannot read user A note) ===
+GET /api/notes/1 as other user -> 403 {"success":false,"error":"This note belongs to another user"}
+[PASS] cross-user read blocked: expected 403, got 403
+
+=== 7. Role-based access control ===
+admin login -> 200
+[PASS] admin login: expected 200, got 200
+GET /api/admin/users as "user" -> 403 {"success":false,"error":"Role \"user\" cannot access this resource"}
+[PASS] RBAC blocks normal user: expected 403, got 403
+GET /api/admin/users as "admin" -> 200, 3 accounts
+[
+  {
+    "id": 1,
+    "name": "Lab Admin",
+    "email": "root@secureconnect.local",
+    "role": "admin",
+    "createdAt": "2026-12-04T16:29:33.082Z",
+    "noteCount": 0
+  },
+  {
+    "id": 2,
+    "name": "Mira Rao",
+    "email": "mira.rao.773708@northwind.dev",
+    "role": "user",
+    "createdAt": "2026-12-04T16:29:35.956Z",
+    "noteCount": 1
+  },
+  {
+    "id": 3,
+    "name": "Dev Patel",
+    "email": "dev.patel.773708@northwind.dev",
+    "role": "user",
+    "createdAt": "2026-12-04T16:29:36.134Z",
+    "noteCount": 0
+  }
+]
+[PASS] RBAC allows admin: expected 200, got 200
+
+=== 8. EventEmitter audit trail ===
+[
+  {
+    "type": "user:logged-in",
+    "actor": "Lab Admin <root@secureconnect.local>",
+    "detail": "issued a JWT for this session",
+    "at": "2026-12-04T16:29:36.683Z"
+  },
+  {
+    "type": "note:access-denied",
+    "actor": "Dev Patel <dev.patel.773708@northwind.dev>",
+    "detail": "tried to read note #1",
+    "at": "2026-12-04T16:29:36.526Z"
+  },
+  {
+    "type": "note:updated",
+    "actor": "Mira Rao <mira.rao.773708@northwind.dev>",
+    "detail": "note #1 changed content",
+    "at": "2026-12-04T16:29:36.504Z"
+  },
+  {
+    "type": "note:created",
+    "actor": "Mira Rao <mira.rao.773708@northwind.dev>",
+    "detail": "note #1 \"Orbit review dnsmg\"",
+    "at": "2026-12-04T16:29:36.486Z"
+  },
+  {
+    "type": "user:logged-in",
+    "actor": "Mira Rao <mira.rao.773708@northwind.dev>",
+    "detail": "issued a JWT for this session",
+    "at": "2026-12-04T16:29:36.307Z"
+  },
+  {
+    "type": "user:registered",
+    "actor": "Dev Patel <dev.patel.773708@northwind.dev>",
+    "detail": "account created with role \"user\"",
+    "at": "2026-12-04T16:29:36.138Z"
+  },
+  {
+    "type": "user:registered",
+    "actor": "Mira Rao <mira.rao.773708@northwind.dev>",
+    "detail": "account created with role \"user\"",
+    "at": "2026-12-04T16:29:35.961Z"
+  }
+]
+
+=== 9. Real-time chat over Socket.IO (two authenticated clients) ===
+socket A connected: 4Eqr5Om0QAFET_PHAAAA
+socket B connected: QEEa22bQmda_C2RpAAAB
+unauthenticated socket -> AUTH_MISSING
+[PASS] socket handshake requires JWT: expected AUTH_MISSING, got AUTH_MISSING
+chat:message ack -> {"ok":true,"id":1}
+socket B received 1 message(s)
+  "Mira Rao": route dnsmg is live — deploy window confirmed
+[PASS] peer received broadcast: expected 1, got 1
+
+=== 10. Delete note ===
+DELETE /api/notes/1 -> 200 {"success":true,"message":"Note deleted","deletedId":1}
+GET after delete -> 404 {"success":false,"error":"Note not found"}
+[PASS] delete removes note: expected 404, got 404
+
+RESULT: all checks passed

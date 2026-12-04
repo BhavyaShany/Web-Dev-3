@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Secure Connect — Live Lobby</title>
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; font: 15px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: #10131a; color: #dbe3f4; }
+      main { max-width: 760px; margin: 0 auto; padding: 28px 16px 40px; }
+      h1 { font-size: 18px; letter-spacing: .08em; text-transform: uppercase; color: #8fb6ff; margin: 0 0 4px; }
+      p.hint { margin: 0 0 20px; color: #7d879c; font-size: 13px; }
+      form { display: grid; gap: 8px; margin-bottom: 18px; }
+      input { background: #171c26; border: 1px solid #2a3444; color: inherit; padding: 9px 11px; border-radius: 6px; font: inherit; }
+      button { background: #2f6df6; color: #fff; border: 0; padding: 9px 14px; border-radius: 6px; font: inherit; cursor: pointer; }
+      #log { border: 1px solid #232c3b; border-radius: 8px; padding: 12px; min-height: 220px; background: #141924; }
+      .row { padding: 4px 0; border-bottom: 1px dashed #1e2632; }
+      .row:last-child { border-bottom: 0; }
+      .meta { color: #6f7d95; font-size: 12px; }
+      .sys { color: #f0b429; }
+      #status { font-size: 12px; color: #6f7d95; min-height: 16px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Secure Connect — Live Lobby</h1>
+      <p class="hint">Paste a JWT from POST /api/auth/login. The socket handshake is rejected without one.</p>
+      <form id="connect">
+        <input id="token" placeholder="eyJhbGciOi…" autocomplete="off" required />
+        <button type="submit">Connect</button>
+      </form>
+      <form id="send">
+        <input id="text" placeholder="Message…" autocomplete="off" required disabled />
+        <button type="submit" disabled>Send</button>
+      </form>
+      <div id="status"></div>
+      <div id="log"></div>
+    </main>
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const log = document.getElementById('log');
+      const status = document.getElementById('status');
+      const textInput = document.getElementById('text');
+      const sendButton = document.querySelector('#send button');
+      let socket = null;
+
+      function print(html, className) {
+        const row = document.createElement('div');
+        row.className = 'row' + (className ? ' ' + className : '');
+        row.innerHTML = html;
+        log.appendChild(row);
+        log.scrollTop = log.scrollHeight;
+      }
+
+      function messageHtml(message) {
+        const time = new Date(message.createdAt).toLocaleTimeString();
+        return '<span class="meta">' + time + ' · ' + message.username + '</span><br>' + message.text.replace(/</g, '&lt;');
+      }
+
+      document.getElementById('connect').addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (socket) socket.disconnect();
+        log.innerHTML = '';
+        socket = io({ auth: { token: document.getElementById('token').value.trim() } });
+
+        socket.on('connect', () => {
+          status.textContent = 'connected as socket ' + socket.id;
+          textInput.disabled = false;
+          sendButton.disabled = false;
+        });
+        socket.on('connect_error', (err) => {
+          status.textContent = 'handshake rejected: ' + err.message;
+          textInput.disabled = true;
+          sendButton.disabled = true;
+        });
+        socket.on('chat:history', (messages) => {
+          messages.forEach((message) => print(messageHtml(message)));
+        });
+        socket.on('chat:message', (message) => print(messageHtml(message)));
+        socket.on('presence:join', (event) => print('+ ' + event.user + ' joined', 'sys'));
+        socket.on('presence:leave', (event) => print('- ' + event.user + ' left', 'sys'));
+        socket.on('chat:typing', (event) => {
+          status.textContent = event.typing ? event.user + ' is typing…' : '';
+        });
+        socket.on('disconnect', () => {
+          status.textContent = 'disconnected';
+          textInput.disabled = true;
+          sendButton.disabled = true;
+        });
+      });
+
+      document.getElementById('send').addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (!socket || !textInput.value.trim()) return;
+        socket.emit('chat:message', { text: textInput.value.trim() }, (ack) => {
+          if (ack && !ack.ok) print('error: ' + ack.error, 'sys');
+        });
+        textInput.value = '';
+      });
+
+      textInput.addEventListener('input', () => {
+        if (socket) socket.emit('chat:typing', textInput.value.length > 0);
+      });
+    </script>
+  </body>
+</html>
